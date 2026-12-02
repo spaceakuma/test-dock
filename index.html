@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Etkinlik Overlay & Kontrol</title>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --bg-panel: #111827;
+      --bg-card: #1e293b;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      color: var(--text);
+    }
+
+    /* Kontrol Paneli (?control=1 ile aktif olur) */
+    #control-panel {
+      display: none;
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 390px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: rgba(17, 24, 39, 0.97);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      z-index: 9999;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+    }
+
+    body.control-mode {
+      background: #090d16;
+    }
+
+    body.control-mode #control-panel {
+      display: block;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-header h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .badge-live {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .section {
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 7px 9px;
+      margin-bottom: 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: #0b1120;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    .row-auto {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .row-auto input[type="number"] {
+      width: 62px;
+      margin-bottom: 0;
+      padding: 5px 6px;
+      text-align: center;
+    }
+
+    button {
+      flex: 1;
+      padding: 7px 10px;
+      border: 0;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: #2563eb;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    button:hover {
+      opacity: 0.92;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.secondary {
+      background: #334155;
+    }
+
+    button.success {
+      background: #16a34a;
+    }
+
+    button.danger {
+      background: #dc2626;
+      flex: 0 0 auto;
+      padding: 5px 8px;
+    }
+
+    button.small {
+      padding: 5px 8px;
+      font-size: 11px;
+    }
+
+    .speaker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .speaker-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+
+    .speaker-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .speaker-meta strong {
+      display: block;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .speaker-meta span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 1. Konuşmacı Alt Bandı (Lower Third) */
+    #lower-third {
+      position: fixed;
+      left: 64px;
+      bottom: 92px;
+      max-width: 780px;
+      background: linear-gradient(90deg, rgba(11, 17, 32, 0.97) 0%, rgba(30, 41, 59, 0.96) 100%);
+      border-left: 6px solid var(--accent);
+      padding: 14px 24px;
+      border-radius: 0 10px 10px 0;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+      transform: translate3d(-125%, 0, 0);
+      opacity: 0;
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+      will-change: transform, opacity;
+    }
+
+    #lower-third.active {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+
+    #lt-name {
+      font-size: 27px;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #lt-role {
+      font-size: 16px;
+      font-weight: 500;
+      color: #bae6fd;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 2. Haber Başlığı & Açıklama Kartı */
+    #news-box {
+      position: fixed;
+      top: 44px;
+      left: 64px;
+      max-width: 760px;
+      background: rgba(11, 17, 32, 0.95);
+      border-top: 4px solid var(--danger);
+      border-radius: 10px;
+      padding: 14px 22px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+      transform: translate3d(0, -45px, 0);
+      opacity: 0;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      will-change: transform, opacity;
+    }
+
+    #news-box.active {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+
+    #news-badge {
+      display: inline-block;
+      background: var(--danger);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+    }
+
+    #news-title {
+      font-size: 23px;
+      font-weight: 800;
+      line-height: 1.22;
+      color: #fff;
+    }
+
+    #news-desc {
+      font-size: 15px;
+      line-height: 1.35;
+      color: #cbd5e1;
+      margin-top: 5px;
+    }
+
+    /* 3. Alttan Kayan Yazı (Ticker) */
+    #ticker-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 46px;
+      background: rgba(9, 13, 22, 0.97);
+      border-top: 2px solid var(--accent);
+      display: none;
+      align-items: center;
+      overflow: hidden;
+      box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    #ticker-wrap.active {
+      display: flex;
+    }
+
+    #ticker-label {
+      flex: 0 0 auto;
+      height: 100%;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      background: var(--accent);
+      color: #061224;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      z-index: 2;
+    }
+
+    #ticker-viewport {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    #ticker-track {
+      display: inline-flex;
+      white-space: nowrap;
+      will-change: transform;
+      animation: ticker-scroll 20s linear infinite;
+    }
+
+    #ticker-track span {
+      padding-right: 90px;
+      font-size: 17px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    @keyframes ticker-scroll {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Yayın Katmanı -->
+  <div id="news-box">
+    <div id="news-badge">CANLI BÜLTEN</div>
+    <div id="news-title"></div>
+    <div id="news-desc"></div>
+  </div>
+
+  <div id="lower-third">
+    <div id="lt-name"></div>
+    <div id="lt-role"></div>
+  </div>
+
+  <div id="ticker-wrap">
+    <div id="ticker-label">DUYURU</div>
+    <div id="ticker-viewport">
+      <div id="ticker-track">
+        <span id="ticker-text-1"></span>
+        <span id="ticker-text-2"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kontrol Paneli (?control=1 ile açılır) -->
+  <aside id="control-panel">
+    <div class="panel-header">
+      <h2>Etkinlik Yayın Kontrolü</h2>
+      <span class="badge-live">FILE MODU</span>
+    </div>
+
+    <!-- Konuşmacı Alt Bandı -->
+    <div class="section">
+      <div class="section-title">1. Konuşmacı Alt Bandı</div>
+      <input id="in-name" type="text" placeholder="Konuşmacı Adı Soyadı" />
+      <input id="in-role" type="text" placeholder="Unvan / Kurum" />
+      <div class="row">
+        <button class="success" onclick="triggerLowerThird()">Yayına Al</button>
+        <button class="secondary" onclick="hideSection('lt')">Gizle</button>
+      </div>
+      <div class="row">
+        <button class="small" onclick="saveSpeakerPreset()">Listeye Kaydet</button>
+        <label class="row-auto">
+          <input id="chk-lt-auto" type="checkbox" />
+          <span>Oto gizle (sn):</span>
+          <input id="in-lt-sec" type="number" min="1" max="120" value="8" />
+        </label>
+      </div>
+      <div id="speaker-list" class="speaker-list"></div>
+    </div>
+
+    <!-- Haber Başlığı & Açıklama -->
+    <div class="section">
+      <div class="section-title">2. Haber Başlığı & Açıklama</div>
+      <input id="in-news-badge" type="text" placeholder="Etiket (örn: SON DAKİKA, ÖNE ÇIKAN)" value="SON DAKİKA" />
+      <input id="in-news-title" type="text" placeholder="Haber Başlığı" />
+      <input id="in-news-desc" type="text" placeholder="Kısa Açıklama" />
+      <div class="row">
+        <button onclick="triggerNews()">Haberi Göster</button>
+        <button class="secondary" onclick="hideSection('news')">Kapat</button>
+      </div>
+    </div>
+
+    <!-- Alttan Kayan Yazı -->
+    <div class="section">
+      <div class="section-title">3. Alttan Kayan Yazı</div>
+      <input id="in-ticker-label" type="text" placeholder="Sol Etiket (örn: DUYURU)" value="DUYURU" />
+      <input id="in-ticker-text" type="text" placeholder="Alttan kayacak metin..." />
+      <div class="row">
+        <button onclick="triggerTicker()">Kayan Yazıyı Aç</button>
+        <button class="secondary" onclick="hideSection('ticker')">Durdur</button>
+      </div>
+      <div class="row">
+        <button class="secondary small" onclick="hideAll()">Tüm Katmanları Kapat</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const STATE_KEY = "obs_etkinlik_overlay_state_v1";
+    const SPEAKERS_KEY = "obs_etkinlik_speakers_v1";
+    const isControl = new URLSearchParams(window.location.search).get("control") === "1";
+
+    if (isControl) {
+      document.body.classList.add("control-mode");
+    }
+
+    const defaultState = {
+      lt: { active: false, name: "", role: "", updatedAt: 0 },
+      news: { active: false, badge: "SON DAKİKA", title: "", desc: "", updatedAt: 0 },
+      ticker: { active: false, label: "DUYURU", text: "", updatedAt: 0 }
+    };
+
+    let ltAutoTimer = null;
+    let lastLtUpdatedAt = 0;
+
+    function readState() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
+        return {
+          lt: { ...defaultState.lt, ...(parsed.lt || {}) },
+          news: { ...defaultState.news, ...(parsed.news || {}) },
+          ticker: { ...defaultState.ticker, ...(parsed.ticker || {}) }
+        };
+      } catch (_) {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+
+    function writeState(nextState) {
+      try {
+        localStorage.setItem(STATE_KEY, JSON.stringify(nextState));
+      } catch (_) {}
+      renderState(nextState);
+    }
+
+    function readSpeakers() {
+      try {
+        return JSON.parse(localStorage.getItem(SPEAKERS_KEY) || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function writeSpeakers(list) {
+      try {
+        localStorage.setItem(SPEAKERS_KEY, JSON.stringify(list));
+      } catch (_) {}
+      renderSpeakers();
+    }
+
+    function triggerLowerThird(customName, customRole) {
+      const name = (customName !== undefined ? customName : document.getElementById("in-name").value).trim();
+      const role = (customRole !== undefined ? customRole : document.getElementById("in-role").value).trim();
+      if (!name && !role) return;
+
+      const s = readState();
+      s.lt = {
+        active: true,
+        name,
+        role,
+        updatedAt: Date.now()
+      };
+      writeState(s);
+
+      if (isControl) {
+        const autoHide = document.getElementById("chk-lt-auto").checked;
+        const sec = Math.max(1, parseInt(document.getElementById("in-lt-sec").value || "8", 10));
+        clearTimeout(ltAutoTimer);
+        if (autoHide) {
+          ltAutoTimer = setTimeout(() => hideSection("lt"), sec * 1000);
+        }
+      }
+    }
+
+    function triggerNews() {
+      const badge = (document.getElementById("in-news-badge").value || "SON DAKİKA").trim();
+      const title = document.getElementById("in-news-title").value.trim();
+      const desc = document.getElementById("in-news-desc").value.trim();
+      if (!title && !desc) return;
+
+      const s = readState();
+      s.news = {
+        active: true,
+        badge,
+        title,
+        desc,
+        updatedAt: Date.now()
+      };
+      writeState(s);
+    }
+
+    function triggerTicker() {
+      const label = (document.getElementById("in-ticker-label").value || "DUYURU").trim();
+      const text = document.getElementById("in-ticker-text").value.trim();
+      if (!text) return;
+
+      const s = readState();
+      s.ticker = {
+        active: true,
+        label,
+        text,
+        updatedAt: Date.now()
+      };
+      writeState(s);
+    }
+
+    function hideSection(key) {
+      const s = readState();
+      if (key === "lt") s.lt.active = false;
+      if (key === "news") s.news.active = false;
+      if (key === "ticker") s.ticker.active = false;
+      writeState(s);
+    }
+
+    function hideAll() {
+      const s = readState();
+      s.lt.active = false;
+      s.news.active = false;
+      s.ticker.active = false;
+      writeState(s);
+    }
+
+    function saveSpeakerPreset() {
+      const name = document.getElementById("in-name").value.trim();
+      const role = document.getElementById("in-role").value.trim();
+      if (!name) return;
+
+      const list = readSpeakers();
+      list.push({ id: Date.now(), name, role });
+      writeSpeakers(list);
+      document.getElementById("in-name").value = "";
+      document.getElementById("in-role").value = "";
+    }
+
+    function removeSpeakerPreset(id) {
+      const list = readSpeakers().filter((item) => item.id !== id);
+      writeSpeakers(list);
+    }
+
+    function renderSpeakers() {
+      if (!isControl) return;
+      const container = document.getElementById("speaker-list");
+      const list = readSpeakers();
+      if (!list.length) {
+        container.innerHTML = "";
+        return;
+      }
+
+      container.innerHTML = list.map((item) => `
+        <div class="speaker-item">
+          <div class="speaker-meta">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span>${escapeHtml(item.role || "")}</span>
+          </div>
+          <button class="small success" onclick="usePreset(${item.id})">Yayına Al</button>
+          <button class="danger" onclick="removeSpeakerPreset(${item.id})">×</button>
+        </div>
+      `).join("");
+    }
+
+    function usePreset(id) {
+      const found = readSpeakers().find((item) => item.id === id);
+      if (!found) return;
+      document.getElementById("in-name").value = found.name;
+      document.getElementById("in-role").value = found.role || "";
+      triggerLowerThird(found.name, found.role || "");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderState(state) {
+      // Konuşmacı Alt Bandı
+      const ltEl = document.getElementById("lower-third");
+      document.getElementById("lt-name").textContent = state.lt.name || "";
+      document.getElementById("lt-role").textContent = state.lt.role || "";
+      document.getElementById("lt-role").style.display = state.lt.role ? "block" : "none";
+
+      if (state.lt.active && state.lt.updatedAt !== lastLtUpdatedAt) {
+        lastLtUpdatedAt = state.lt.updatedAt;
+        ltEl.classList.remove("active");
+        void ltEl.offsetWidth;
+      }
+      ltEl.classList.toggle("active", Boolean(state.lt.active));
+
+      // Haber Başlığı & Açıklama
+      const newsEl = document.getElementById("news-box");
+      document.getElementById("news-badge").textContent = state.news.badge || "SON DAKİKA";
+      document.getElementById("news-title").textContent = state.news.title || "";
+      document.getElementById("news-desc").textContent = state.news.desc || "";
+      document.getElementById("news-desc").style.display = state.news.desc ? "block" : "none";
+      newsEl.classList.toggle("active", Boolean(state.news.active));
+
+      // Alttan Kayan Yazı
+      const tickerWrap = document.getElementById("ticker-wrap");
+      document.getElementById("ticker-label").textContent = state.ticker.label || "DUYURU";
+      const baseText = state.ticker.text ? `${state.ticker.text}   •   ${state.ticker.text}   •` : "";
+      document.getElementById("ticker-text-1").textContent = baseText;
+      document.getElementById("ticker-text-2").textContent = baseText;
+      tickerWrap.classList.toggle("active", Boolean(state.ticker.active && state.ticker.text));
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === STATE_KEY) renderState(readState());
+      if (e.key === SPEAKERS_KEY) renderSpeakers();
+    });
+
+    setInterval(() => renderState(readState()), 350);
+    renderState(readState());
+    renderSpeakers();
+  </script>
+</body>
+</html>
